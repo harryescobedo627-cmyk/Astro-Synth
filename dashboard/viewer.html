@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visor de Enlace | NASA Biociencia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="stars"></div>
+    <div class="twinkling"></div>
+
+    <div class="viewer-container">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem;">
+            <h2>Visor de Enlace</h2>
+            <a href="javascript:history.back()" class="volver-btn">Volver</a>
+        </div>
+        <div id="viewerContent"></div>
+    </div>
+
+    <script>
+    (function(){
+        function getParam(name) {
+            const url = new URL(window.location.href);
+            return url.searchParams.get(name);
+        }
+        const url = getParam('url');
+        const cont = document.getElementById('viewerContent');
+        if (!url) {
+            cont.innerHTML = '<div class="viewer-warning">No se proporcionó un enlace válido.</div>';
+            return;
+        }
+        // Si es PDF, usar <embed>, si es web, usar <iframe>
+        if (url.match(/\.pdf($|\?)/i)) {
+            cont.innerHTML = `<embed src="${url}" type="application/pdf" style="background: #fff;">`;
+        } else {
+            cont.innerHTML = `<iframe src="${url}" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>` +
+                '<div class="viewer-warning">Si el contenido no se muestra, el sitio puede tener restricciones de seguridad (X-Frame-Options).<br>Abre el enlace directamente si es necesario.</div>';
+        }
+    })();
+    </script>
+</body>
+</html>

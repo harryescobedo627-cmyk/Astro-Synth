@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalle de Artículo | NASA Biociencia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="stars"></div>
+    <div class="nebula"></div>
+    <div class="twinkling"></div>
+
+    <div class="top-menu fixed-menu">
+        <button id="menu-button" class="menu-toggle-btn" aria-label="Toggle Menu">
+            <span></span><span></span><span></span>
+        </button>
+        <div id="menu-dropdown" class="menu-dropdown">
+            <a href="index.html">Dashboard</a>
+            <a href="#">Acerca de</a>
+            <a href="#">Contacto</a>
+            <a href="https://github.com" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+    </div>
+
+    <div class="articulo-container" id="articuloDetalle">
+        <!-- Loader mejorado -->
+        <div class="loader-container">
+            <div class="loader-text">Cargando contenido del artículo...</div>
+        </div>
+    </div>
+
+    <script>
+    // Mostrar el artículo desde localStorage y extraer secciones desde el enlace
+    (function(){
+        const cont = document.getElementById('articuloDetalle');
+        let art = localStorage.getItem('articuloDetalle');
+        if (!art) {
+            cont.innerHTML = '<p>No hay artículo para mostrar. <a href="index.html" class="volver-btn">Volver al dashboard</a></p>';
+            return;
+        }
+        try { art = JSON.parse(art); } catch { art = null; }
+        if (!art) {
+            cont.innerHTML = '<p>Error al cargar el artículo. <a href="index.html" class="volver-btn">Volver al dashboard</a></p>';
+            return;
+        }
+        let titulo = art.titulo || '';
+        let anio = art.anio || '';
+        let texto = art.texto || '';
+        let enlaces = art.enlaces || [];
+
+        // Render básico
+        const contentHTML = `
+            <h1 class="articulo-titulo">${titulo || 'Artículo encontrado'}</h1>
+            <div class="articulo-meta">${anio ? 'Año: ' + anio : ''}</div>
+            <div class="articulo-texto">${texto || ''}</div>
+            <div class="articulo-enlaces">${enlaces && enlaces.length ? '<b>Enlaces:</b> ' + enlaces.map((u, i)=>`<a class="external-link" href="${u}" data-url="${u}" target="_blank">${u}</a>`).join(' ') : ''}</div>
+            <div id="fetchedSections" class="fetched-content"></div>
+            <div id="fetchedTable" style="margin-top:18px;"></div>
+            <div id="chartContainer" style="margin-top:18px;"></div>
+            <a href="index.html" class="volver-btn">Volver al dashboard</a>
+        `;
+
+        // Si hay enlaces, obtener contenido enriquecido del servidor
+        if (enlaces && enlaces.length > 0) {
+            const url = enlaces[0];
+            const secDiv = document.getElementById('fetchedSections'); 
+            secDiv.innerHTML = '<div class="loader-text small">Analizando contenido adicional...</div>';
+            
+            // Mostrar contenido principal con animación
+            cont.innerHTML = contentHTML;
+            cont.classList.add('content-loaded');
+
+            fetch('/fetch_article?url=' + encodeURIComponent(url)).then(r => r.json()).then(data => {
+                if (data.error) {
+                    secDiv.innerHTML = `<div style="color:var(--danger);">No se pudo obtener contenido: ${data.error}</div>`;
+                    return;
+                }
+                let html = '';
+                if (data.inicio) html += `<h3>Inicio / Introducción</h3><div>${data.inicio}</div>`;
+                if (data.resultados) html += `<h3 style="margin-top:1.5rem;">Resultados</h3><div>${data.resultados}</div>`;
+                if (data.conclusion) html += `<h3 style="margin-top:1.5rem;">Conclusión / Discusión</h3><div>${data.conclusion}</div>`;
+                document.getElementById('fetchedSections').innerHTML = html || '<div style="color:var(--text-muted);">No se encontraron secciones destacadas.</div>';
+
+                // Tabla
+                const tableDiv = document.getElementById('fetchedTable');
+                if (data.table_data && data.table_data.length) {
+                    const rows = data.table_data;
+                    let tableHtml = '<h3 style="color:#2dd4bf; margin-top:12px;">Tabla (vista rápida)</h3><div style="overflow:auto;"><table style="width:100%; border-collapse:collapse; color:#e6eef8;">';
+                    rows.forEach((row, ri) => {
+                        tableHtml += '<tr>' + row.map((cell, ci) => {
+                            const tag = ri===0 ? 'th' : 'td';
+                            return `<${tag} style="border:1px solid var(--border); padding:8px; text-align:left;">${cell}</${tag}>`;
+                        }).join('') + '</tr>';
+                    });
+                    tableHtml += '</table></div>';
+                    tableDiv.innerHTML = tableHtml;
+
+                    // Intentar extraer columnas numéricas para graficar
+                    // Convertir a columnas
+                    const headers = rows[0];
+                    const cols = headers.map((h, i) => rows.slice(1).map(r => r[i]));
+                    // Buscar primera columna con números
+                    let numericColIndex = -1;
+                    for (let i=0;i<cols.length;i++){
+                        const col = cols[i];
+                        let numCount = 0;
+                        for (let v of col) {
+                            if (v === undefined || v === null) continue;
+                            const cleaned = v.toString().replace(/[^0-9\.\-]/g,'');
+                            if (cleaned !== '' && !isNaN(Number(cleaned))) numCount++;
+                        }
+                        if (numCount >= Math.max(1, Math.floor(col.length/2))) { numericColIndex = i; break; }
+                    }
+                    if (numericColIndex >= 0) {
+                        const labels = rows.slice(1).map((r, idx) => r[0] || `Row ${idx+1}`);
+                        const dataVals = rows.slice(1).map(r => Number(r[numericColIndex].toString().replace(/[^0-9\.\-]/g,'')) || 0);
+                        const chartHTML = '<canvas id="tableChart" style="background:var(--background); border-radius:8px; padding: 1rem;"></canvas>';
+                        document.getElementById('chartContainer').innerHTML = '<h3 style="color:#2dd4bf; margin-top:12px;">Gráfico rápido</h3>' + chartHTML;
+                        const ctx = document.getElementById('tableChart').getContext('2d');
+                        new Chart(ctx, {
+                            type: 'bar',
+                            data: { labels: labels, datasets: [{ label: headers[numericColIndex], data: dataVals, backgroundColor: 'rgba(45, 212, 191, 0.6)', borderColor: 'rgba(45, 212, 191, 1)', borderWidth: 1 }] },
+                            options: { 
+                                responsive:true, 
+                                plugins:{ legend:{ display:true, labels: { color: 'var(--text-main)' } } },
+                                scales: {
+                                    y: { ticks: { color: 'var(--text-muted)' }, grid: { color: 'var(--border)' } },
+                                    x: { ticks: { color: 'var(--text-muted)' }, grid: { color: 'var(--border)' } }
+                                }
+                            }
+                        });
+                    } else {
+                        document.getElementById('chartContainer').innerHTML = '<div style="color:var(--text-muted); margin-top:12px;">No se detectaron columnas numéricas para graficar.</div>';
+                    }
+                } else {
+                    document.getElementById('fetchedTable').innerHTML = '<div style="color:var(--text-muted);">No se encontraron tablas en el artículo.</div>';
+                }
+
+            }).catch(err => {
+                secDiv.innerHTML = `<div style="color:var(--danger);">Error al solicitar contenido: ${err}</div>`;
+            });
+        } else {
+            // Si no hay enlaces, simplemente mostrar el contenido
+            cont.innerHTML = contentHTML;
+            cont.classList.add('content-loaded');
+        }
+    })();
+
+    // --- Menu Toggle Logic ---
+    document.addEventListener('DOMContentLoaded', function() {
+        const menuButton = document.getElementById('menu-button');
+        const menuDropdown = document.getElementById('menu-dropdown');
+
+        menuButton.addEventListener('click', function(event) {
+            event.stopPropagation();
+            menuDropdown.classList.toggle('show');
+        });
+
+        document.addEventListener('click', function(event) {
+            if (!menuDropdown.contains(event.target) && !menuButton.contains(event.target)) {
+                menuDropdown.classList.remove('show');
+            }
+        });
+    });
+    </script>
+</body>
+</html>
